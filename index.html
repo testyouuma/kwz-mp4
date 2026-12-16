@@ -124,13 +124,37 @@ async function renderThumb(it){
   }catch(e){ /* thumbnail失敗は無視 */ }
 }
 
+// ===== パレット補正 =====
+// flipnote.jsのglobalPaletteの各色を、指定の色コードへ置き換える。
+// 元の色に最も近いものを判定して差し替える（白・黒・赤・青は変更、黄・緑はそのまま）。
+const _palRef=[
+  {src:[255,255,255], dst:[255,255,255]}, // 白
+  {src:[16,16,16],    dst:[0,0,0]},       // 黒
+  {src:[255,16,16],   dst:[255,0,0]},     // 赤
+  {src:[255,231,0],   dst:[255,231,0]},   // 黄（そのまま）
+  {src:[0,134,49],    dst:[0,134,49]},    // 緑（そのまま）
+  {src:[0,56,206],    dst:[0,0,245]},     // 青
+];
+function remapPalette(gp){
+  return gp.map(c=>{
+    if(!c) return c;
+    let best=null,bd=1e9;
+    for(const r of _palRef){
+      const d=(c[0]-r.src[0])**2+(c[1]-r.src[1])**2+(c[2]-r.src[2])**2;
+      if(d<bd){bd=d;best=r;}
+    }
+    // 近い色がなければ(透明枠など)元のまま
+    return bd<=2500 ? [best.dst[0],best.dst[1],best.dst[2], c[3]!=null?c[3]:255] : c;
+  });
+}
+
 // 1フレームをオフスクリーンに描いて返す
 const _tmp=document.createElement("canvas");
 function drawFrame(note, i, w, h){
   _tmp.width=w; _tmp.height=h;
   const ctx=_tmp.getContext("2d");
   const idx=note.getFramePixels(i);
-  const pal=note.globalPalette;   // 画素値はグローバルパレットのインデックス
+  const pal=remapPalette(note.globalPalette);   // 画素値はグローバルパレットのインデックス（色補正済み）
   const img=ctx.createImageData(w,h); const d=img.data;
   for(let p=0,n=idx.length;p<n;p++){ const c=pal[idx[p]]||[0,0,0,255]; const o=p*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
   ctx.putImageData(img,0,0);
@@ -185,7 +209,7 @@ async function convertKwz(arrayBuffer, aspect, onProgress){
   venc.configure({ codec:"avc1.640028", width:W, height:H, bitrate:8_000_000, framerate:fps });
 
   const usPer=1e6/fps;
-  const gp=note.globalPalette;   // 画素値はグローバルパレットのインデックス
+  const gp=remapPalette(note.globalPalette);   // 画素値はグローバルパレットのインデックス（色補正済み）
   for(let i=0;i<fc;i++){
     const idx=note.getFramePixels(i);
     const d=srcImg.data;
