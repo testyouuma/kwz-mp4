@@ -44,7 +44,7 @@
 </head>
 <body>
 <div class="wrap">
-  <header><h1>🐸 KWZ → MP4 変換</h1><span class="s">ブラウザ内・H.264高画質 <b>v2（色補正）</b></span></header>
+  <header><h1>🐸 KWZ → MP4 変換</h1><span class="s">ブラウザ内・H.264高画質 <b>v3（色補正＋シャープ）</b></span></header>
 
   <div id="unsupported" class="warn" style="display:none;color:var(--red)">
     ⚠️ このブラウザは動画エンコード(WebCodecs)に対応していません。<b>Chrome / Edge</b> で開いてください。
@@ -192,7 +192,7 @@ async function convertKwz(arrayBuffer, aspect, onProgress){
   const sctx=src.getContext("2d");
   const srcImg=sctx.createImageData(sw,sh);
   const dst=document.createElement("canvas"); dst.width=W; dst.height=H;
-  const dctx=dst.getContext("2d"); dctx.imageSmoothingEnabled=true; dctx.imageSmoothingQuality="high";
+  const dctx=dst.getContext("2d"); dctx.imageSmoothingEnabled=false; // シャープ（ニアレストネイバー）
 
   // 音声
   let pcm=null;
