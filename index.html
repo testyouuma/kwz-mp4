@@ -130,7 +130,7 @@ function drawFrame(note, i, w, h){
   _tmp.width=w; _tmp.height=h;
   const ctx=_tmp.getContext("2d");
   const idx=note.getFramePixels(i);
-  const pal=note.getFramePalette(i);
+  const pal=note.globalPalette;   // 画素値はグローバルパレットのインデックス
   const img=ctx.createImageData(w,h); const d=img.data;
   for(let p=0,n=idx.length;p<n;p++){ const c=pal[idx[p]]||[0,0,0,255]; const o=p*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
   ctx.putImageData(img,0,0);
@@ -185,11 +185,11 @@ async function convertKwz(arrayBuffer, aspect, onProgress){
   venc.configure({ codec:"avc1.640028", width:W, height:H, bitrate:8_000_000, framerate:fps });
 
   const usPer=1e6/fps;
-  const pal=new Array(fc);
+  const gp=note.globalPalette;   // 画素値はグローバルパレットのインデックス
   for(let i=0;i<fc;i++){
-    const idx=note.getFramePixels(i); const p=note.getFramePalette(i);
+    const idx=note.getFramePixels(i);
     const d=srcImg.data;
-    for(let q=0,n=idx.length;q<n;q++){ const c=p[idx[q]]||[0,0,0,255]; const o=q*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
+    for(let q=0,n=idx.length;q<n;q++){ const c=gp[idx[q]]||[0,0,0,255]; const o=q*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
     sctx.putImageData(srcImg,0,0);
     dctx.drawImage(src, cx,cy,cw,ch, 0,0,W,H);
     const vf=new VideoFrame(dst,{timestamp:Math.round(i*usPer),duration:Math.round(usPer)});
