@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KWZ → MP4 変換（ブラウザ）</title>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--paper:#fdf9ee;--card:#fff;--ink:#40382e;--muted:#8c8172;--red:#e8402e;--red-d:#c22f20;--line:#e7ddc7;--ok:#2fa85a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 30px;
+    color:var(--ink);font-family:"M PLUS Rounded 1c",system-ui,Meiryo,sans-serif;line-height:1.5;}
+  .wrap{max-width:860px;margin:0 auto;padding:16px;}
+  header{background:var(--red);color:#fff;border-radius:14px;padding:12px 18px;box-shadow:0 3px 0 var(--red-d);display:flex;justify-content:space-between;align-items:center;}
+  header h1{margin:0;font-size:1.2rem;font-weight:800;}
+  header .s{font-size:.78rem;opacity:.92;}
+  button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 16px;cursor:pointer;box-shadow:0 2px 0 var(--line);transition:.1s;}
+  button:hover:not(:disabled){border-color:var(--red);box-shadow:0 2px 0 var(--red);}
+  button:active:not(:disabled){transform:translateY(2px);box-shadow:none;}
+  button:disabled{opacity:.5;cursor:default;box-shadow:none;}
+  .accent{background:var(--red);color:#fff;border-color:var(--red-d);box-shadow:0 3px 0 var(--red-d);font-size:1.05rem;}
+  .drop{margin-top:14px;border:3px dashed var(--line);border-radius:16px;background:var(--card);padding:26px;text-align:center;color:var(--muted);font-weight:700;cursor:pointer;}
+  .drop.hot{border-color:var(--red);color:var(--red);background:#fff6f4;}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;}
+  .seg{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden;}
+  .seg button{border:0;border-radius:0;box-shadow:none;}
+  .seg button.on{background:var(--red);color:#fff;}
+  .list{display:grid;gap:10px;margin-top:14px;}
+  .item{display:flex;gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px;}
+  .item img,.item canvas{width:100px;height:75px;object-fit:contain;background:#000;border-radius:8px;border:2px solid var(--ink);}
+  .item .mid{flex:1;min-width:0;}
+  .item .fn{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .item .row{display:flex;gap:6px;align-items:center;margin-top:4px;}
+  .item input{flex:1;font:inherit;font-weight:700;padding:7px 10px;border:2px solid var(--line);border-radius:10px;}
+  .item .st{min-width:120px;text-align:right;font-size:.85rem;font-weight:800;}
+  .item .x{border:0;background:none;box-shadow:none;color:var(--red);font-weight:800;padding:4px 8px;}
+  .bar{height:8px;background:#eee6d6;border-radius:6px;overflow:hidden;margin-top:6px;}
+  .bar>i{display:block;height:100%;width:0;background:var(--red);transition:width .15s;}
+  .dl{color:var(--ok);font-weight:800;text-decoration:none;}
+  .warn{margin-top:12px;background:#fff6f4;border:2px solid var(--line);border-radius:12px;padding:10px 14px;font-size:.85rem;color:var(--muted);}
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:.8rem;}
+  footer a{color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>🐸 KWZ → MP4 変換</h1><span class="s">ブラウザ内・H.264高画質</span></header>
+
+  <div id="unsupported" class="warn" style="display:none;color:var(--red)">
+    ⚠️ このブラウザは動画エンコード(WebCodecs)に対応していません。<b>Chrome / Edge</b> で開いてください。
+  </div>
+
+  <div class="drop" id="drop">ここに <b>.kwz</b> をドラッグ＆ドロップ<br><span style="font-size:.85rem">またはクリックして選択（複数可）</span></div>
+  <input type="file" id="file" accept=".kwz" multiple hidden>
+
+  <div class="controls">
+    <span style="font-weight:800">出力サイズ</span>
+    <div class="seg" id="seg">
+      <button data-v="4:3" class="on">4:3 (1280×960)</button>
+      <button data-v="16:9">16:9 (1280×720)</button>
+    </div>
+    <button class="accent" id="go" style="margin-left:auto" disabled>▶ すべて変換</button>
+  </div>
+
+  <div class="list" id="list"></div>
+  <footer>変換はすべてこのブラウザ内で完結します（どこにもアップロードされません）<br>
+    解析: <a href="https://flipnote.js.org" target="_blank" rel="noopener">flipnote.js</a></footer>
+</div>
+
+<script type="module">
+import * as flipnote from 'https://cdn.jsdelivr.net/npm/flipnote.js@6.3.0/+esm';
+import { Muxer, ArrayBufferTarget } from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm';
+
+const $ = s => document.querySelector(s);
+const drop=$("#drop"), fileInput=$("#file"), listEl=$("#list"), goBtn=$("#go");
+let items=[], aspect="4:3";
+
+if (typeof VideoEncoder === "undefined") $("#unsupported").style.display="block";
+
+$("#seg").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b)return;
+  aspect=b.dataset.v; [...e.currentTarget.children].forEach(x=>x.classList.toggle("on",x===b)); });
+drop.addEventListener("click",()=>fileInput.click());
+fileInput.addEventListener("change",()=>addFiles(fileInput.files));
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("hot");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("hot");}));
+drop.addEventListener("drop",e=>addFiles(e.dataTransfer.files));
+
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+async function addFiles(fl){
+  const kwz=[...fl].filter(f=>f.name.toLowerCase().endsWith(".kwz"));
+  for(const f of kwz){
+    const buf=await f.arrayBuffer();
+    const it={file:f, buf, stem:f.name.replace(/\.kwz$/i,""), done:false};
+    addItemUI(it);
+    items.push(it);
+    renderThumb(it);
+  }
+  goBtn.disabled=items.length===0;
+}
+
+function addItemUI(it){
+  const el=document.createElement("div"); el.className="item";
+  el.innerHTML=`<canvas width="100" height="75"></canvas>
+    <div class="mid"><div class="fn">${esc(it.file.name)}</div>
+      <div class="row"><input value="${esc(it.stem)}"></div>
+      <div class="bar"><i></i></div></div>
+    <div class="st">待機</div><button class="x" title="削除">✕</button>`;
+  it.el=el; it.canvas=el.querySelector("canvas"); it.input=el.querySelector("input");
+  it.st=el.querySelector(".st"); it.bar=el.querySelector(".bar>i");
+  el.querySelector(".x").onclick=()=>{ items=items.filter(x=>x!==it); el.remove(); goBtn.disabled=items.length===0; };
+  listEl.appendChild(el);
+}
+
+async function renderThumb(it){
+  try{
+    const note=await flipnote.parse(it.buf.slice(0));
+    const fi=note.thumbFrameIndex||0;
+    const {canvas}=drawFrame(note, Math.min(fi,note.frameCount-1), note.imageWidth, note.imageHeight, false);
+    const ctx=it.canvas.getContext("2d"); ctx.imageSmoothingEnabled=false;
+    ctx.clearRect(0,0,100,75);
+    // crop同様に枠を少し落として表示
+    ctx.drawImage(canvas, 5,7,310,226, 0,0,100,75);
+  }catch(e){ /* thumbnail失敗は無視 */ }
+}
+
+// 1フレームをオフスクリーンに描いて返す
+const _tmp=document.createElement("canvas");
+function drawFrame(note, i, w, h){
+  _tmp.width=w; _tmp.height=h;
+  const ctx=_tmp.getContext("2d");
+  const idx=note.getFramePixels(i);
+  const pal=note.getFramePalette(i);
+  const img=ctx.createImageData(w,h); const d=img.data;
+  for(let p=0,n=idx.length;p<n;p++){ const c=pal[idx[p]]||[0,0,0,255]; const o=p*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
+  ctx.putImageData(img,0,0);
+  return {canvas:_tmp};
+}
+
+goBtn.addEventListener("click", async ()=>{
+  goBtn.disabled=true;
+  for(const it of items){ if(!it.done) await convertOne(it); }
+  goBtn.disabled=false;
+});
+
+async function convertOne(it){
+  try{
+    it.st.textContent="解析中…";
+    const blob=await convertKwz(it.buf.slice(0), aspect, p=>{ it.bar.style.width=Math.round(p*100)+"%"; it.st.textContent=Math.round(p*100)+"%"; });
+    const url=URL.createObjectURL(blob);
+    it.done=true; it.bar.style.width="100%";
+    const name=(it.input.value.trim()||it.stem).replace(/[\\/:*?"<>|]/g,"_");
+    it.st.innerHTML=`<a class="dl" download="${esc(name)}.mp4" href="${url}">⬇ 保存</a>`;
+    const a=document.createElement("a"); a.href=url; a.download=name+".mp4"; a.click();
+  }catch(e){ console.error(e); it.st.textContent="✕ 失敗"; }
+}
+
+// ===== 変換本体（WebCodecs） =====
+async function convertKwz(arrayBuffer, aspect, onProgress){
+  const note=await flipnote.parse(arrayBuffer);
+  const fc=note.frameCount, fps=note.framerate||12;
+  const W=1280, H=(aspect==="16:9")?720:960;
+  const sw=note.imageWidth, sh=note.imageHeight; // 320x240
+  // 枠消し（native換算）
+  const cx=5, cy=7, cw=310, ch=226;
+
+  const src=document.createElement("canvas"); src.width=sw; src.height=sh;
+  const sctx=src.getContext("2d");
+  const srcImg=sctx.createImageData(sw,sh);
+  const dst=document.createElement("canvas"); dst.width=W; dst.height=H;
+  const dctx=dst.getContext("2d"); dctx.imageSmoothingEnabled=true; dctx.imageSmoothingQuality="high";
+
+  // 音声
+  let pcm=null;
+  try{ pcm=note.getAudioMasterPcm(48000); if(pcm && pcm.length===0) pcm=null; }catch(e){ pcm=null; }
+
+  const muxer=new Muxer({
+    target:new ArrayBufferTarget(),
+    video:{codec:"avc", width:W, height:H},
+    audio: pcm ? {codec:"aac", numberOfChannels:1, sampleRate:48000} : undefined,
+    fastStart:"in-memory",
+  });
+
+  const venc=new VideoEncoder({ output:(c,m)=>muxer.addVideoChunk(c,m), error:e=>{throw e;} });
+  venc.configure({ codec:"avc1.640028", width:W, height:H, bitrate:8_000_000, framerate:fps });
+
+  const usPer=1e6/fps;
+  const pal=new Array(fc);
+  for(let i=0;i<fc;i++){
+    const idx=note.getFramePixels(i); const p=note.getFramePalette(i);
+    const d=srcImg.data;
+    for(let q=0,n=idx.length;q<n;q++){ const c=p[idx[q]]||[0,0,0,255]; const o=q*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255; }
+    sctx.putImageData(srcImg,0,0);
+    dctx.drawImage(src, cx,cy,cw,ch, 0,0,W,H);
+    const vf=new VideoFrame(dst,{timestamp:Math.round(i*usPer),duration:Math.round(usPer)});
+    venc.encode(vf,{keyFrame: i % (Math.round(fps*2)||24) === 0});
+    vf.close();
+    // バックプレッシャ＆進捗
+    while(venc.encodeQueueSize>8){ await new Promise(r=>setTimeout(r)); }
+    if(i%3===0){ onProgress(i/fc*0.9); }
+  }
+  await venc.flush();
+  venc.close();
+
+  // 音声エンコード（AAC）
+  if(pcm){
+    onProgress(0.93);
+    const aenc=new AudioEncoder({ output:(c,m)=>muxer.addAudioChunk(c,m), error:e=>{throw e;} });
+    aenc.configure({ codec:"mp4a.40.2", sampleRate:48000, numberOfChannels:1, bitrate:128000 });
+    // 動画長に合わせて切り詰め
+    const maxLen=Math.round(fc/fps*48000);
+    const pcm2=(pcm.length>maxLen)?pcm.subarray(0,maxLen):pcm;
+    const ad=new AudioData({ format:"s16", sampleRate:48000, numberOfFrames:pcm2.length, numberOfChannels:1, timestamp:0, data:pcm2 });
+    aenc.encode(ad); ad.close();
+    await aenc.flush(); aenc.close();
+  }
+
+  onProgress(0.99);
+  muxer.finalize();
+  return new Blob([muxer.target.buffer],{type:"video/mp4"});
+}
+</script>
+</body>
+</html>
