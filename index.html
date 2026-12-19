@@ -44,7 +44,7 @@
 </head>
 <body>
 <div class="wrap">
-  <header><h1>🐸 KWZ → MP4 変換</h1><span class="s">ブラウザ内・H.264高画質 <b>v3（色補正＋シャープ）</b></span></header>
+  <header><h1>🐸 KWZ → MP4 変換</h1><span class="s">ブラウザ内・H.264高画質 <b>v4（色補正＋シャープ＋ZIP）</b></span></header>
 
   <div id="unsupported" class="warn" style="display:none;color:var(--red)">
     ⚠️ このブラウザは動画エンコード(WebCodecs)に対応していません。<b>Chrome / Edge</b> で開いてください。
@@ -70,6 +70,7 @@
 <script type="module">
 import * as flipnote from 'https://cdn.jsdelivr.net/npm/flipnote.js@6.3.0/+esm';
 import { Muxer, ArrayBufferTarget } from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm';
+import JSZip from 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm';
 
 const $ = s => document.querySelector(s);
 const drop=$("#drop"), fileInput=$("#file"), listEl=$("#list"), goBtn=$("#go");
@@ -163,19 +164,40 @@ function drawFrame(note, i, w, h){
 
 goBtn.addEventListener("click", async ()=>{
   goBtn.disabled=true;
-  for(const it of items){ if(!it.done) await convertOne(it); }
+  const pending=items.filter(it=>!it.done);
+  const multi=pending.length>=2;   // 2件以上はZIPでまとめる
+  for(const it of pending){ await convertOne(it, multi); }
+  // まとめ処理
+  const ok=pending.filter(it=>it.blob);
+  if(multi && ok.length>=2){
+    try{
+      goBtn.textContent="ZIP作成中…";
+      const zip=new JSZip();
+      const used={};
+      for(const it of ok){
+        let n=it.name; if(used[n]){ n=n+"_"+(++used[it.name]); } else { used[it.name]=1; }
+        zip.file(n+".mp4", it.blob);
+      }
+      const content=await zip.generateAsync({type:"blob"});
+      const url=URL.createObjectURL(content);
+      const a=document.createElement("a"); a.href=url; a.download="kwz_mp4.zip"; a.click();
+    }catch(e){ console.error(e); alert("ZIP作成に失敗しました。各動画の「保存」から個別に保存してください。"); }
+    goBtn.textContent="▶ すべて変換";
+  }
   goBtn.disabled=false;
 });
 
-async function convertOne(it){
+async function convertOne(it, batch){
   try{
     it.st.textContent="解析中…";
     const blob=await convertKwz(it.buf.slice(0), aspect, p=>{ it.bar.style.width=Math.round(p*100)+"%"; it.st.textContent=Math.round(p*100)+"%"; });
     const url=URL.createObjectURL(blob);
     it.done=true; it.bar.style.width="100%";
     const name=(it.input.value.trim()||it.stem).replace(/[\\/:*?"<>|]/g,"_");
+    it.blob=blob; it.name=name;
     it.st.innerHTML=`<a class="dl" download="${esc(name)}.mp4" href="${url}">⬇ 保存</a>`;
-    const a=document.createElement("a"); a.href=url; a.download=name+".mp4"; a.click();
+    // 単体のときだけ即ダウンロード。バッチ時は最後にZIPでまとめる。
+    if(!batch){ const a=document.createElement("a"); a.href=url; a.download=name+".mp4"; a.click(); }
   }catch(e){ console.error(e); it.st.textContent="✕ 失敗"; }
 }
 
